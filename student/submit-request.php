@@ -36,11 +36,10 @@ if (
 }
 
 try {
-    $student = $pdo->query("SELECT user_id FROM users WHERE role_id = (SELECT role_id FROM roles WHERE role_name = 'student') AND student_id = '202510875' LIMIT 1")->fetch();
     $document = $pdo->prepare('SELECT document_type_id FROM document_types WHERE document_name = ? AND is_active = 1 LIMIT 1');
     $document->execute([$documentName]);
     $documentType = $document->fetch();
-    if (!$student || !$documentType) {
+    if ($currentUser === null || !$documentType) {
         http_response_code(422);
         echo json_encode(['error' => 'The student or selected document is not available in the database.']);
         exit;
@@ -50,10 +49,15 @@ try {
 
     $pdo->beginTransaction();
     $insert = $pdo->prepare("INSERT INTO document_requests (student_user_id, document_type_id, assigned_staff_user_id, request_status, purpose, quantity, submitted_at, updated_at) VALUES (?, ?, NULL, 'Pending', ?, ?, NOW(), NOW())");
-    $insert->execute([$student['user_id'], $documentType['document_type_id'], $purpose, $quantity]);
+    $insert->execute([
+        $currentUser['user_id'],
+        $documentType['document_type_id'],
+        $purpose,
+        $quantity,
+    ]);
     $requestId = (int) $pdo->lastInsertId();
     $history = $pdo->prepare("INSERT INTO request_status_history (request_id, changed_by_user_id, previous_status, new_status, change_note, changed_at) VALUES (?, ?, NULL, 'Pending', 'Request submitted by student.', NOW())");
-    $history->execute([$requestId, $student['user_id']]);
+    $history->execute([$requestId, $currentUser['user_id']]);
     $pdo->commit();
     echo json_encode(['ok' => true, 'requestId' => $requestId]);
 } catch (Throwable $e) {

@@ -3,9 +3,6 @@ const SIDEBAR_COLLAPSED_STORAGE_KEY = "sidebarCollapsed";
 
 const TOAST_DURATION_MS = 2200;
 const REDIRECT_DELAY_MS = 1000;
-const SIMULATED_NETWORK_DELAY_MS = 900;
-const MIN_LATENCY_MS = 30;
-const LATENCY_RANGE_MS = 40;
 
 const ROLE = Object.freeze({
     STUDENT: "student",
@@ -116,7 +113,6 @@ const ALL_CATEGORIES = "all";
 const CONTENT_PADDING_PX = 16;
 const DOCUMENT_UNIT_SET = "set";
 const REGISTRAR_STAFF_LABEL = "Registrar staff";
-const DEMO_STUDENT_PROGRAM = "BS Computer Science, 3rd Year";
 
 const rootElement = document.documentElement;
 const userRole = document.body.dataset.role;
@@ -153,16 +149,8 @@ function getInitials(text) {
     return wordInitials.slice(0, 2).join("").toUpperCase();
 }
 
-const PHOTO_STORAGE_PREFIX = "academix.photo.";
-const PROFILE_STORAGE_PREFIX = "academix.profile.";
-const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
-const PHOTO_OUTPUT_PX = 160;
-const PHOTO_OUTPUT_QUALITY = 0.85;
-const PHOTO_TYPES = ["image/png", "image/jpeg"];
 const MIN_PASSWORD_LENGTH = 8;
 const PASSWORD_STRENGTH_LABELS = ["Enter a new password", "Weak", "Fair", "Good", "Strong"];
-const PHONE_PATTERN = /^(\+63|0)9\d{9}$/;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EYE_ICON = createIcon(
     '<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>' +
         '<circle cx="12" cy="12" r="3"/>',
@@ -246,14 +234,23 @@ function initToastTriggers() {
     });
 }
 
-function initDefaultUserIdAutofill() {
+function initLoginIdPlaceholder() {
     const userIdInput = selectOne("#user-id-input");
+    if (!userIdInput) return;
 
     selectAll("[name=role]").forEach((roleRadio) => {
         roleRadio.addEventListener("change", () => {
-            userIdInput.value = roleRadio.dataset.defaultUserId || "";
+            userIdInput.value = "";
+            userIdInput.placeholder =
+                roleRadio.dataset.loginIdPlaceholder || "ID";
         });
     });
+
+    const selectedRole = selectOne("[name=role]:checked");
+    if (selectedRole) {
+        userIdInput.placeholder =
+            selectedRole.dataset.loginIdPlaceholder || "ID";
+    }
 }
 
 function isAlumniSelected() {
@@ -364,36 +361,6 @@ function initForgotPasswordFlow() {
 
     selectOne("#resend-reset-link-button").addEventListener("click", () => {
         showToast(RESET_LINK_RESENT_MESSAGE);
-    });
-}
-
-function simulateConnectionAction(button, successMessage, onSuccess) {
-    const connectionStatus = selectOne("#connection-status");
-
-    button.addEventListener("click", () => {
-        connectionStatus.textContent = "Working...";
-
-        setTimeout(() => {
-            connectionStatus.textContent = "Connected";
-            onSuccess();
-            showToast(successMessage);
-        }, SIMULATED_NETWORK_DELAY_MS);
-    });
-}
-
-function initIntegrationActions() {
-    const testConnectionButton = selectOne("#test-connection-button");
-    if (!testConnectionButton) return;
-
-    simulateConnectionAction(testConnectionButton, "Connection OK", () => {
-        const latencyMs = Math.floor(
-            MIN_LATENCY_MS + Math.random() * LATENCY_RANGE_MS,
-        );
-        selectOne("#connection-latency").textContent = `${latencyMs} ms`;
-    });
-
-    simulateConnectionAction(selectOne("#sync-button"), "Sync complete", () => {
-        selectOne("#last-sync").textContent = "Last sync: just now";
     });
 }
 
@@ -969,8 +936,8 @@ function renderMessage({ isOwnMessage, text, caption }) {
     const ownMessageClass = isOwnMessage ? " own-message" : "";
     return [
         `<div class="message-wrapper${ownMessageClass}">`,
-        `<small>${caption}</small>`,
-        `<div class="message-bubble">${text}</div>`,
+        `<small>${escapeHtml(caption)}</small>`,
+        `<div class="message-bubble">${escapeHtml(text)}</div>`,
         "</div>",
     ].join("");
 }
@@ -979,70 +946,68 @@ function renderStatusEvent(label) {
     return `<div class="status-event">${label}</div>`;
 }
 
-function renderInitialRequestMessage(request) {
+function renderThread(request) {
+    const otherPartyLabel = isStaffView
+        ? request.studentName
+        : REGISTRAR_STAFF_LABEL;
     const requestedDocument =
         request.copies > 1
             ? `${request.copies} copies of my ${request.documentType}`
             : `my ${request.documentType}`;
-    const text =
-        `Hello, I would like to request ${requestedDocument}. ` +
-        `Purpose: ${request.purpose}. ` +
-        "I attached my request letter and valid ID.";
-    const studentCaption = isStaffView ? request.studentName : "You";
+    const events = [
+        {
+            type: "message",
+            timestamp: request.submittedAt,
+            isOwnMessage: !isStaffView,
+            text:
+                `Hello, I would like to request ${requestedDocument}. ` +
+                `Purpose: ${request.purpose}.`,
+            caption: isStaffView
+                ? `${request.studentName}, ${request.requestedDate}`
+                : "You",
+        },
+    ];
 
-    return renderMessage({
-        isOwnMessage: !isStaffView,
-        text,
-        caption: `${studentCaption}, ${request.requestedDate}`,
+    (request.statusHistory || []).forEach((event) => {
+        events.push({
+            type: "status",
+            timestamp: event.changedAt,
+            label: event.status,
+        });
     });
-}
 
-function renderProgressEvents(request) {
-    const reachedSteps = REQUEST_PROGRESS_STEPS.slice(
-        1,
-        getProgressIndex(request) + 1,
+    if (request.registrarRemark) {
+        events.push({
+            type: "message",
+            timestamp: request.updatedAt || request.submittedAt,
+            isOwnMessage: isStaffView,
+            text: request.registrarRemark,
+            caption: isStaffView ? "You" : REGISTRAR_STAFF_LABEL,
+        });
+    }
+
+    (request.messages || []).forEach((message) => {
+        const isOwnMessage = message.sender === userRole;
+        events.push({
+            type: "message",
+            timestamp: message.sentAt,
+            isOwnMessage,
+            text: message.text,
+            caption: isOwnMessage ? "You" : otherPartyLabel,
+        });
+    });
+
+    events.sort((left, right) =>
+        left.timestamp.localeCompare(right.timestamp),
     );
-    const eventLabels = TERMINATED_STATUSES.includes(request.status)
-        ? [...reachedSteps, request.status]
-        : reachedSteps;
 
-    return eventLabels.map(renderStatusEvent).join("");
-}
-
-function renderRegistrarRemark(request) {
-    if (!request.registrarRemark) return "";
-
-    return renderMessage({
-        isOwnMessage: isStaffView,
-        text: request.registrarRemark,
-        caption: isStaffView ? "You" : REGISTRAR_STAFF_LABEL,
-    });
-}
-
-function renderConversation(request) {
-    const otherPartyLabel = isStaffView
-        ? request.studentName
-        : REGISTRAR_STAFF_LABEL;
-
-    return (request.messages || [])
-        .map((message) => {
-            const isOwnMessage = message.sender === userRole;
-            return renderMessage({
-                isOwnMessage,
-                text: message.text,
-                caption: isOwnMessage ? "You" : otherPartyLabel,
-            });
-        })
+    return events
+        .map((event) =>
+            event.type === "status"
+                ? renderStatusEvent(event.label)
+                : renderMessage(event),
+        )
         .join("");
-}
-
-function renderThread(request) {
-    return [
-        renderInitialRequestMessage(request),
-        renderProgressEvents(request),
-        renderRegistrarRemark(request),
-        renderConversation(request),
-    ].join("");
 }
 
 function formatFee(fee) {
@@ -1098,12 +1063,13 @@ function renderDetailHeader(request) {
                 </span>
                 <div class="detail-title-block">
                     <div class="detail-title-line">
-                        <h2 class="detail-title">${request.documentType}</h2>
+                        <h2 class="detail-title">${escapeHtml(request.documentType)}</h2>
                         ${renderStatusPill(request.status)}
                     </div>
                     <div class="text-muted">
-                        ${request.requestId}, requested
-                        ${request.requestedDate} at ${request.requestedTime}
+                        ${escapeHtml(request.requestId)}, requested
+                        ${escapeHtml(request.requestedDate)} at
+                        ${escapeHtml(request.requestedTime)}
                     </div>
                 </div>
                 <div class="detail-fee">
@@ -1133,7 +1099,7 @@ function renderCopiesValue(request) {
 
 function renderRequestDetails(request) {
     const rows = [
-        renderDetailRow("Purpose", request.purpose),
+        renderDetailRow("Purpose", escapeHtml(request.purpose)),
         renderDetailRow("Copies", renderCopiesValue(request)),
         renderDetailRow("Release method", request.preferredRelease),
         renderDetailRow(
@@ -1142,14 +1108,14 @@ function renderRequestDetails(request) {
         ),
         renderDetailRow(
             "Requested on",
-            `${request.requestedDate}, ${request.requestedTime}`,
+            `${escapeHtml(request.requestedDate)}, ${escapeHtml(request.requestedTime)}`,
         ),
     ];
 
     if (isStaffView) {
         const student =
-            `${request.studentName}, ${request.studentId}<br>` +
-            `<span class="text-muted">${DEMO_STUDENT_PROGRAM}</span>`;
+            `${escapeHtml(request.studentName)}, ${escapeHtml(request.studentId)}<br>` +
+            `<span class="text-muted">${escapeHtml(request.studentProgram || "Not recorded")}</span>`;
         rows.unshift(renderDetailRow("Student", student));
     }
 
@@ -1160,7 +1126,7 @@ function renderRequestDetails(request) {
             <h3 class="detail-section-title detail-subsection-title">
                 Supporting information
             </h3>
-            <p class="detail-paragraph">${request.supportingInfo}</p>
+            <p class="detail-paragraph">${escapeHtml(request.supportingInfo)}</p>
         </div>`;
 }
 
@@ -1183,6 +1149,16 @@ function renderRequirementRow(requirement) {
 }
 
 function renderRequirements(request) {
+    if (!request.requirements.length) {
+        return `
+            <div>
+                <h3 class="detail-section-title">Requirements</h3>
+                <p class="text-muted">
+                    Requirement progress is not stored for this request.
+                </p>
+            </div>`;
+    }
+
     const isPending = (requirement) =>
         requirement.status !== REQUIREMENT_STATUS.RECEIVED;
     const pendingCount = request.requirements.filter(isPending).length;
@@ -1236,6 +1212,16 @@ function renderAttachedFiles(request) {
     const files = request.requirements.filter(
         (requirement) => requirement.fileName,
     );
+    if (!files.length) {
+        return `
+            <section class="detail-section">
+                <h3 class="detail-section-title">Attached files</h3>
+                <p class="text-muted">
+                    File records are not stored in the database.
+                </p>
+            </section>`;
+    }
+
     const canAddFiles =
         !isStaffView && FILE_UPLOAD_STATUSES.includes(request.status);
 
@@ -1444,6 +1430,8 @@ async function changeStatus(newStatus) {
 
         // Update the UI only after the database confirms success.
         selectedRequest.status = result.status;
+        selectedRequest.statusHistory = selectedRequest.statusHistory || [];
+        selectedRequest.statusHistory.push(result.statusEvent);
         updateReleaseStatusFor(result.status);
         syncSelectedListItem();
         renderSelectedRequest();
@@ -1455,17 +1443,38 @@ async function changeStatus(newStatus) {
     }
 }
 
-function sendMessage() {
+async function sendMessage() {
     const messageText = readInputValue("#message-input");
     if (!messageText) {
         showToast("Write a message first");
         return;
     }
 
-    addMessage(messageText);
-    syncSelectedListItem();
-    renderSelectedRequest();
-    showToast("Message sent");
+    try {
+        const response = await fetch("../send-message.php", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                requestId: selectedRequest.requestId,
+                message: messageText,
+            }),
+        });
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error || "Message could not be sent.");
+        }
+
+        addMessage(result.message);
+        syncSelectedListItem();
+        renderSelectedRequest();
+        showToast("Message sent");
+    } catch (error) {
+        console.error("Message send failed:", error);
+        showToast(error.message || "Message could not be sent.");
+    }
 }
 
 function renderSelectedRequest() {
@@ -1484,9 +1493,9 @@ function syncSelectedListItem() {
         statusCell.innerHTML = renderStatusPill(selectedRequest.status);
 }
 
-function addMessage(text) {
+function addMessage(message) {
     selectedRequest.messages = selectedRequest.messages || [];
-    selectedRequest.messages.push({ sender: userRole, text });
+    selectedRequest.messages.push(message);
 }
 
 function updateReleaseStatusFor(newStatus) {
@@ -1849,6 +1858,7 @@ function getFieldError(input) {
 
 function initProfileForm(userKey) {
     const form = selectOne("#profile-form");
+    if (!form) return;
     const saveButton = selectOne("#profile-save");
     const discardButton = selectOne("#profile-discard");
     const dirtyNote = selectOne("#profile-dirty-note");
@@ -1954,7 +1964,6 @@ function initPasswordForm() {
     const confirmInput = selectOne("#confirm-password");
     const strengthElement = selectOne("#password-strength");
     const strengthLabel = selectOne("#strength-label");
-    const lastChanged = selectOne("#password-last-changed");
 
     selectAll("[data-toggle-password]").forEach((button) => {
         button.addEventListener("click", () => {
@@ -1995,7 +2004,7 @@ function initPasswordForm() {
         });
     });
 
-    form.addEventListener("submit", (event) => {
+    form.addEventListener("submit", async (event) => {
         event.preventDefault();
 
         const rules = updateRules();
@@ -2022,17 +2031,37 @@ function initPasswordForm() {
             return;
         }
 
-        form.reset();
-        selectAll("[data-toggle-password]").forEach((button) => {
-            const input = selectOne(`#${button.dataset.togglePassword}`);
-            input.type = "password";
-            button.innerHTML = EYE_ICON;
-            button.setAttribute("aria-pressed", "false");
-            button.setAttribute("aria-label", "Show password");
-        });
-        updateRules();
-        lastChanged.textContent = "Last changed just now";
-        showToast("Password updated");
+        try {
+            const response = await fetch("../change-password.php", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    currentPassword: currentInput.value,
+                    newPassword: newInput.value,
+                }),
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(result.error || "Password update failed.");
+            }
+
+            form.reset();
+            selectAll("[data-toggle-password]").forEach((button) => {
+                const input = selectOne(`#${button.dataset.togglePassword}`);
+                input.type = "password";
+                button.innerHTML = EYE_ICON;
+                button.setAttribute("aria-pressed", "false");
+                button.setAttribute("aria-label", "Show password");
+            });
+            updateRules();
+            showToast("Password updated");
+        } catch (error) {
+            console.error("Password update failed:", error);
+            showToast(error.message || "Could not update your password.");
+        }
     });
 }
 
@@ -2104,29 +2133,15 @@ function initProfileSettings() {
     if (!settings) return;
 
     initSettingsSections();
-    initProfilePhoto(userRole);
-    initProfileForm(userRole);
     initPasswordForm();
     initSessionList();
 }
 
-function initStoredProfilePhoto() {
-    if (!userRole) return;
-
-    const storedPhoto = readStorage(getPhotoStorageKey(userRole));
-    if (storedPhoto) applyProfilePhoto(storedPhoto);
-}
-
 initLayoutControls();
 initToastTriggers();
-initDefaultUserIdAutofill();
-initActivationFlow();
-initAlumniActivation();
-initForgotPasswordFlow();
-initIntegrationActions();
+initLoginIdPlaceholder();
 initRequestForm();
 initRequestWorkspace();
 initAppearanceEditor();
 initFlashMessage();
-initStoredProfilePhoto();
 initProfileSettings();

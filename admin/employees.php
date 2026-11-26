@@ -11,26 +11,25 @@ $columnHeaders = [
     'Name',
     'Employee ID',
     'Office',
+    'Position',
     'Email',
-    'Last login',
-    'Access',
+    'Account status',
 ];
 ?>
 <div class="panel panel-scrollable">
     <div class="employees-table">
         <p class="text-muted form-note">
-            Accounts come from the university system. You can turn access on or
-            off.
+            Staff accounts and their current status are read from the database.
         </p>
         <?= renderTableRow($columnHeaders, true) ?>
         <?php foreach ($employees as $employee): ?>
             <?= renderTableRow([
                 renderAvatarWithName($employee['name']),
-                $employee['employeeId'],
-                $employee['office'],
-                $employee['email'],
-                $employee['lastLogin'],
-                renderToggleSwitch($employee['hasAccess']),
+                escapeAttribute($employee['employeeId']),
+                escapeAttribute($employee['office']),
+                escapeAttribute($employee['position']),
+                escapeAttribute($employee['email']),
+                escapeAttribute($employee['accountStatus']),
             ]) ?>
         <?php endforeach ?>
     </div>

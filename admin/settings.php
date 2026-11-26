@@ -2,6 +2,8 @@
 
 require __DIR__ . '/../includes/bootstrap.php';
 
+$documentTypesByCategory = loadDatabaseDocumentCatalog($pdo, true);
+
 $requiredRole = ROLE_ADMIN;
 $currentPage = 'settings';
 $pageTitle = 'Settings';
@@ -12,6 +14,9 @@ $columnHeaders = ['Document', 'Fee (PHP)', 'Allow upload', 'Enabled'];
 <div class="panel panel-scrollable">
     <div class="document-types-table">
         <h3>Document types</h3>
+        <p class="text-muted form-note">
+            These values are read from the database.
+        </p>
         <?= renderTableRow($columnHeaders, true) ?>
         <?php foreach ($documentTypesByCategory as $category): ?>
             <h4 class="table-group-heading">
@@ -21,38 +26,23 @@ $columnHeaders = ['Document', 'Fee (PHP)', 'Allow upload', 'Enabled'];
                 </span>
             </h4>
             <?php foreach ($category['documents'] as $documentType): ?>
-                <?php $feeInput = renderFeeInput($documentType['fee']) ?>
                 <?= renderTableRow([
                     renderAvatarWithName(
-                        escapeAttribute($documentType['cardName']),
+                        $documentType['cardName'],
                         $documentType['label']
                     ),
-                    $feeInput,
-                    renderToggleSwitch($documentType['allowsUpload']),
-                    renderToggleSwitch(true),
+                    (string) $documentType['fee'],
+                    $documentType['allowsUpload'] ? 'Yes' : 'No',
+                    $documentType['isActive'] ? 'Active' : 'Inactive',
                 ]) ?>
             <?php endforeach ?>
         <?php endforeach ?>
-        <button class="button button-secondary add-document-type-button"
-            data-toast-message="Document type added">
-            Add document type
-        </button>
     </div>
 </div>
 <div class="panel">
     <h3>General</h3>
-    <label>Cancel requests that need correction after (days)
-        <input class="form-control" type="number"
-            value="<?= $autoCancelAfterDays ?>">
-    </label>
-    <label>Default release method
-        <select class="form-control">
-            <option>On-site pickup</option>
-            <option>Delivery</option>
-        </select>
-    </label>
-    <button class="button" data-toast-message="Settings saved">
-        Save settings
-    </button>
+    <p class="text-muted">
+        General policy settings are not stored in the database yet.
+    </p>
 </div>
 <?php require __DIR__ . '/../includes/footer.php' ?>

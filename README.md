@@ -1,161 +1,90 @@
 # Academix
 
-A mockup frontend for requesting and tracking university documents. Built with plain PHP, CSS and JavaScript. There is no database. All data is sample data defined in `includes/mock-data.php` and `includes/profile-data.php`.
+Academix is a PHP application backed by MySQL/MariaDB. It reads accounts,
+requests, messages, employees, and document catalog data from the database.
+The application does not include demo accounts or sample request data.
 
 ## Requirements
 
-- PHP 8.0 or newer
+- PHP 8.0 or newer with PDO MySQL enabled
+- MySQL or MariaDB
 - A modern browser
 
-## Setup
+## Database setup
 
-### Ubuntu
+The default connection targets XAMPP's MySQL server at `localhost`, using
+database `academix_db`, user `root`, and an empty password. Configure different
+credentials with the `ACADEMIX_DB_HOST`, `ACADEMIX_DB_NAME`,
+`ACADEMIX_DB_USER`, and `ACADEMIX_DB_PASSWORD` environment variables.
 
-```bash
-sudo apt update
-sudo apt install php-cli
-php -v
-```
+Back up the database before applying schema changes. In phpMyAdmin, select
+`academix_db` and run these files in order:
 
-### Windows 11
+1. `database/migrate-database-integration.sql`
+2. `database/seed-catalog-metadata.sql`
 
-Using winget (PowerShell):
+Run the migration only once. It adds login IDs, profile tables, and catalog
+metadata used by the application.
+
+Existing passwords that are stored as plain text need to be converted to
+password hashes. From the project root, run the script once:
 
 ```powershell
-winget install PHP.PHP.8.3
+C:\xampp\php\php.exe database\hash-legacy-passwords.php
 ```
 
-Close and reopen PowerShell, then check the install:
-
-```powershell
-php -v
-```
-
-Manual install: download the Thread Safe zip from https://windows.php.net/download, extract it to `C:\php`, and add `C:\php` to your `Path` environment variable.
-
-### macOS
-
-Using Homebrew:
-
-```bash
-brew install php
-php -v
-```
-
-If Homebrew is not installed, get it from https://brew.sh first.
+The script updates only legacy, unrecognized password formats and prints the
+number of accounts updated. It does not display passwords. There is no default
+password; users sign in with their existing database password. The administrator
+login ID is `ADMIN-01`.
 
 ## Run
 
-From the project root.
-
-Ubuntu and macOS:
-
-```bash
-cd academix
-php -S localhost:8000
-```
-
-Windows (PowerShell):
+With XAMPP, place the project under `htdocs`, start Apache and MySQL, and open
+the project's local URL. Alternatively, from the project root:
 
 ```powershell
-cd academix
 php -S localhost:8000
 ```
 
-Open http://localhost:8000.
-
-To use another port, change `8000`. Press `Ctrl+C` to stop the server.
-
-### Troubleshooting
-
-- `php` is not recognized (Windows): reopen the terminal, or check that the PHP folder is in `Path`.
-- Port already in use: run with a different port, for example `php -S localhost:8080`.
-- Theme changes do not save: make sure the `data/` folder is writable by your user.
-
-## Demo login
-
-The login form accepts any password. Pick a role tab and the ID fills in automatically.
-
-| Role    | ID           | Lands on                          |
-| ------- | ------------ | --------------------------------- |
-| Student | `2021-00123` | `student/dashboard.php`           |
-| Staff   | `EMP-0101`   | `staff/request-queue.php`         |
-| Admin   | `ADMIN-01`   | `admin/university-integration.php` |
-
-Alumni sign in through the Student tab.
+Open <http://localhost:8000>.
 
 ## Features
 
-**Student**
-- Home: recent requests, action alerts, university details
-- New request: searchable document catalog, copies, release method, file uploads, fee summary
-- My requests: request list with status filters and a detail pane with messages
-- Profile settings (see below)
+- Student request submission and request tracking
+- Staff request queue, status updates, and request messages
+- Database-backed account sign-in, employee records, and document catalog
+- Admin views for employees and database integration status
+- Theme preferences saved in the browser
 
-**Staff (Registrar office)**
-- Request queue: stats, request list, status changes, messages to students
-- Profile settings (see below)
-
-**Admin**
-- Integration: university API connection and retrieved data fields
-- Employees: turn employee access on or off
-- Appearance: edit light and dark theme colors with live preview and contrast badges
-- Settings: document types, fees, upload rules, general options
-
-**Account pages**
-- Activate account (student, employee, alumni)
-- Forgot password
-
-## Profile settings
-
-Open it by clicking your name chip in the top bar. Available to students and staff.
-
-- **Personal info:** profile photo, read-only university record, editable contact details with validation and an unsaved changes indicator
-- **Password and security:** change password with show/hide, strength meter and requirement checklist, sign-in alert toggle, signed-in devices list with sign out
-- **Privacy and data:** data read from the university system, who can see your information, visibility preferences, correction request and data download actions
-
-Saved contact details and the profile photo are kept in the browser's `localStorage`, per role. Passwords are never stored. Sessions, correction requests and data downloads are simulated with toasts.
+Some data is not represented in the current database schema, including contact
+details, profile photos, uploaded files, session history, and password reset
+records. The application marks these features as unavailable rather than
+pretending changes were saved. External university API integration is also not
+configured.
 
 ## Project structure
 
-```
+```text
 academix/
-  index.php                  Log in
-  activate-account.php       Account activation
-  forgot-password.php        Password reset request
+  index.php
   student/                   Student pages
   staff/                     Staff pages
   admin/                     Admin pages
+  database/
+    academix_db.sql          Base schema and initial data
+    migrate-database-integration.sql
+    seed-catalog-metadata.sql
+    hash-legacy-passwords.php
   includes/
-    bootstrap.php            Session start and includes
-    header.php, footer.php   Shared page layout and role guard
-    navigation.php           Sidebar links per role
+    bootstrap.php            Session and database-backed page setup
+    db.php                   Database connection and query helpers
     roles.php                Role constants and landing pages
-    mock-data.php            Sample students, requests, employees, API
-    profile-data.php         Sample profile, privacy and session data
     components.php           Shared PHP render helpers
-    profile-components.php   Profile settings render helpers
-    profile-page.php         Shared body of student and staff profile pages
-    document-catalog.php     Document types, fees and requirements
-    request-status.php       Status constants and groupings
-    theme.php                Theme loading, saving and CSS variables
-    icons.php                Inline SVG icon set
+    profile-page.php         Shared student/staff profile page
+    document-catalog.php     Database document catalog loader
+    request-status.php       Request status constants
   assets/
-    style.css                All styles, themed with CSS variables
-    app.js                   All client behavior
-  data/
-    theme.json               Saved theme colors
+    style.css                Themed styles
+    app.js                   Client-side behavior
 ```
-
-## Notes
-
-- Access is guarded by the role stored in `$_SESSION`. This is a demo guard, not real authentication.
-- `data/theme.json` is written by the Appearance page, so the PHP user needs write access to the `data/` folder.
-- The theme toggle and sidebar state are saved in `localStorage` and apply before first paint.
-
-## Adding a page
-
-1. Create `student/your-page.php`, `staff/your-page.php` or `admin/your-page.php`.
-2. Set `$requiredRole`, `$currentPage` and `$pageTitle`, then require `includes/header.php` and `includes/footer.php`.
-3. Add a link in `NAVIGATION_LINKS_BY_ROLE` in `includes/navigation.php`.
-4. Add any new icon to `ICON_PATHS` in `includes/icons.php`.

@@ -2,12 +2,12 @@
 
 require __DIR__ . '/../includes/bootstrap.php';
 
+$documentTypesByCategory = loadDatabaseDocumentCatalog($pdo);
+
 $requiredRole = ROLE_STUDENT;
 $currentPage = 'new-request';
 $pageTitle = 'New request';
 require __DIR__ . '/../includes/header.php';
-
-$releasedThisTermLabel = number_format(REQUESTS_RELEASED_THIS_TERM);
 ?>
 <form class="layout-main-side new-request-form" id="request-form" novalidate>
     <div class="card form-card">
@@ -212,8 +212,7 @@ $releasedThisTermLabel = number_format(REQUESTS_RELEASED_THIS_TERM);
                 </li>
                 <li>
                     <?= renderIcon('check', 16) ?>
-                    <span><?= $releasedThisTermLabel ?> requests released
-                        this term</span>
+                    <span>Your request is recorded in Academix.</span>
                 </li>
             </ul>
         </div>

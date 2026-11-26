@@ -32,10 +32,12 @@ if (!$requestId || !isset($uiToDatabase[$uiStatus])) {
     exit;
 }
 try {
-    $staffId = $pdo->query("SELECT user_id FROM users WHERE role_id = (SELECT role_id FROM roles WHERE role_name = 'staff') ORDER BY user_id LIMIT 1")->fetchColumn();
-    if (!$staffId) {
-        throw new RuntimeException('No staff user is available for the status history.');
+    if ($currentUser === null) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Sign in as staff to update requests.']);
+        exit;
     }
+    $staffId = (int) $currentUser['user_id'];
     $pdo->beginTransaction();
     $find = $pdo->prepare('SELECT request_status FROM document_requests WHERE request_id = ? FOR UPDATE');
     $find->execute([$requestId]);
@@ -53,17 +55,39 @@ try {
         echo json_encode(['error' => 'That status transition is not allowed.']);
         exit;
     }
-    $update = $pdo->prepare('UPDATE document_requests SET request_status = ?, assigned_staff_user_id = ?, updated_at = NOW(), completed_at = ? WHERE request_id = ?');
-    $update->execute([$next, $staffId, $next === 'Completed' ? date('Y-m-d H:i:s') : null, $requestId]);
+    $changedAt = $pdo->query('SELECT NOW()')->fetchColumn();
+    if (!is_string($changedAt)) {
+        throw new RuntimeException('Unable to timestamp the status update.');
+    }
+
+    $update = $pdo->prepare('UPDATE document_requests SET request_status = ?, assigned_staff_user_id = ?, updated_at = ?, completed_at = ? WHERE request_id = ?');
+    $update->execute([
+        $next,
+        $staffId,
+        $changedAt,
+        $next === 'Completed' ? $changedAt : null,
+        $requestId,
+    ]);
     if ($previous !== $next) {
-        $history = $pdo->prepare('INSERT INTO request_status_history (request_id, changed_by_user_id, previous_status, new_status, change_note, changed_at) VALUES (?, ?, ?, ?, ?, NOW())');
-        $history->execute([$requestId, $staffId, $previous, $next, 'Status updated by registrar staff.']);
+        $history = $pdo->prepare('INSERT INTO request_status_history (request_id, changed_by_user_id, previous_status, new_status, change_note, changed_at) VALUES (?, ?, ?, ?, ?, ?)');
+        $history->execute([
+            $requestId,
+            $staffId,
+            $previous,
+            $next,
+            'Status updated by registrar staff.',
+            $changedAt,
+        ]);
     }
     $pdo->commit();
     echo json_encode([
         'ok' => true,
         'databaseStatus' => $next,
-        'status' => array_search($next, $uiToDatabase, true),
+        'status' => $uiStatus,
+        'statusEvent' => [
+            'status' => $uiStatus,
+            'changedAt' => $changedAt,
+        ],
     ]);
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();

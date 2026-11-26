@@ -7,18 +7,21 @@ $profile = $profileByRole[$requiredRole];
 $userId = $requiredRole === ROLE_STUDENT
     ? $currentStudent['studentId']
     : $currentStaff['employeeId'];
-$cameraIcon = renderIcon('camera', 18);
 $lockIcon = renderIcon('lock', 14);
 ?>
 <div class="settings-layout" id="profile-settings">
     <aside class="card settings-aside">
         <div class="settings-identity">
             <span class="avatar avatar-xl" data-profile-avatar>
-                <?= getInitials($userName) ?>
+                <?= escapeAttribute(getInitials($userName)) ?>
             </span>
-            <b class="settings-identity-name"><?= $userName ?></b>
-            <small class="text-muted"><?= $profile['headline'] ?></small>
-            <small class="text-muted"><?= $userId ?></small>
+            <b class="settings-identity-name">
+                <?= escapeAttribute($userName) ?>
+            </b>
+            <small class="text-muted">
+                <?= escapeAttribute($profile['headline']) ?>
+            </small>
+            <small class="text-muted"><?= escapeAttribute($userId) ?></small>
         </div>
         <?= renderSettingsNav() ?>
     </aside>
@@ -37,19 +40,10 @@ $lockIcon = renderIcon('lock', 14);
                 </span>
                 <div class="photo-row-text">
                     <b>Profile photo</b>
-                    <small class="text-muted">JPG or PNG, up to 5 MB</small>
-                    <p class="field-error" id="photo-error" hidden>
-                        <?= renderIcon('alert', 16) ?><span></span>
-                    </p>
+                    <small class="text-muted">
+                        Profile photos are not stored in the database.
+                    </small>
                 </div>
-                <div class="photo-row-actions">
-                    <button class="button button-secondary" type="button"
-                        id="photo-change"><?= $cameraIcon ?>Change</button>
-                    <button class="button button-secondary" type="button"
-                        id="photo-remove" hidden>Remove</button>
-                </div>
-                <input class="visually-hidden" type="file" id="photo-input"
-                    accept="image/png,image/jpeg" tabindex="-1">
             </div>
 
             <div class="settings-block">
@@ -71,25 +65,31 @@ $lockIcon = renderIcon('lock', 14);
                 </p>
             </div>
 
-            <form class="settings-block" id="profile-form" novalidate>
-                <div class="settings-block-title">
-                    <h4>Contact details</h4>
-                </div>
-                <div class="form-grid">
-                    <?php foreach ($profile['contactFields'] as $field): ?>
-                        <?= renderProfileField($field) ?>
-                    <?php endforeach ?>
-                </div>
-                <div class="settings-actions">
-                    <button class="button" id="profile-save" disabled>
-                        Save changes
-                    </button>
-                    <button class="button button-secondary" type="button"
-                        id="profile-discard" disabled>Discard</button>
-                    <small class="text-muted" id="profile-dirty-note"
-                        aria-live="polite"></small>
-                </div>
-            </form>
+            <?php if ($profile['contactFields']): ?>
+                <form class="settings-block" id="profile-form" novalidate>
+                    <div class="settings-block-title">
+                        <h4>Contact details</h4>
+                    </div>
+                    <div class="form-grid">
+                        <?php foreach ($profile['contactFields'] as $field): ?>
+                            <?= renderProfileField($field) ?>
+                        <?php endforeach ?>
+                    </div>
+                    <div class="settings-actions">
+                        <button class="button" id="profile-save" disabled>
+                            Save changes
+                        </button>
+                        <button class="button button-secondary" type="button"
+                            id="profile-discard" disabled>Discard</button>
+                        <small class="text-muted" id="profile-dirty-note"
+                            aria-live="polite"></small>
+                    </div>
+                </form>
+            <?php else: ?>
+                <p class="field-hint">
+                    Contact details are not stored in the database.
+                </p>
+            <?php endif ?>
         </section>
 
         <section class="card settings-section" id="security"
@@ -103,7 +103,7 @@ $lockIcon = renderIcon('lock', 14);
                 <div class="settings-block-title">
                     <h4>Change password</h4>
                     <small class="text-muted" id="password-last-changed">
-                        <?= PASSWORD_LAST_CHANGED_LABEL ?>
+                        Password change history is not stored.
                     </small>
                 </div>
                 <div class="password-fields">
@@ -137,11 +137,9 @@ $lockIcon = renderIcon('lock', 14);
                 <div class="settings-block-title">
                     <h4>Sign-in alerts</h4>
                 </div>
-                <?= renderSettingsToggleRow(
-                    'Email me when a new device signs in',
-                    true,
-                    'Sent to your university email.'
-                ) ?>
+                <p class="field-hint">
+                    Sign-in alert preferences are not stored in the database.
+                </p>
             </div>
 
             <div class="settings-block">
@@ -156,6 +154,11 @@ $lockIcon = renderIcon('lock', 14);
                     <?php foreach ($signedInSessions as $session): ?>
                         <?= renderSessionRow($session) ?>
                     <?php endforeach ?>
+                    <?php if (!$signedInSessions): ?>
+                        <li class="text-muted">
+                            Session history is not stored in the database.
+                        </li>
+                    <?php endif ?>
                 </ul>
             </div>
         </section>
@@ -171,23 +174,21 @@ $lockIcon = renderIcon('lock', 14);
                 <div class="settings-block-title">
                     <h4>Read from the university system</h4>
                     <small class="text-muted">
-                        Synced <?= $universityApi['lastSync'] ?>
+                        Loaded from Academix database
                     </small>
                 </div>
                 <div class="chip-list">
-                    <?php foreach ($retrievedDataFields as $fieldLabel): ?>
-                        <?php if ($requiredRole === ROLE_STAFF && $fieldLabel === 'Grades') continue ?>
+                    <?php foreach (array_keys($profile['universityFields']) as $fieldLabel): ?>
                         <span class="chip"><?= $fieldLabel ?></span>
                     <?php endforeach ?>
                 </div>
                 <p class="field-hint">
-                    Changes made in the university system appear here after
-                    the next sync.
+                    These values are read from the Academix database. Fields
+                    without stored values appear as not recorded.
                 </p>
-                <button class="button button-secondary" type="button"
-                    data-toast-message="Correction request sent to the Registrar">
-                    Request a correction
-                </button>
+                <p class="field-hint">
+                    Correction requests are not stored in the database.
+                </p>
             </div>
 
             <div class="settings-block">
@@ -201,6 +202,11 @@ $lockIcon = renderIcon('lock', 14);
                             <span class="text-muted"><?= $sees ?></span>
                         </div>
                     <?php endforeach ?>
+                    <?php if (!$profile['visibility']): ?>
+                        <p class="text-muted">
+                            Visibility rules are not stored in the database.
+                        </p>
+                    <?php endif ?>
                 </div>
             </div>
 
@@ -211,6 +217,11 @@ $lockIcon = renderIcon('lock', 14);
                 <?php foreach ($profile['privacyPreferences'] as $label => $isOn): ?>
                     <?= renderSettingsToggleRow($label, $isOn) ?>
                 <?php endforeach ?>
+                <?php if (!$profile['privacyPreferences']): ?>
+                    <p class="text-muted">
+                        Privacy preferences are not stored in the database.
+                    </p>
+                <?php endif ?>
             </div>
 
             <div class="settings-block">
@@ -218,12 +229,8 @@ $lockIcon = renderIcon('lock', 14);
                     <h4>Your data</h4>
                 </div>
                 <p class="field-hint">
-                    Get a copy of the profile details Academix keeps about you.
+                    Data export is not available yet.
                 </p>
-                <button class="button button-secondary" type="button"
-                    data-toast-message="We will email your data copy shortly">
-                    Download my data
-                </button>
             </div>
         </section>
     </div>

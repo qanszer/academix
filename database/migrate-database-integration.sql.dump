@@ -1,0 +1,109 @@
+-- Run once against academix_db after taking a backup.
+-- This migration adds database-backed login IDs, profile records, and catalog
+-- metadata without deleting existing rows.
+
+ALTER TABLE users
+    ADD COLUMN login_id VARCHAR(64) NULL AFTER student_id;
+
+UPDATE users
+SET login_id = student_id
+WHERE student_id IS NOT NULL;
+
+UPDATE users u
+JOIN roles r ON r.role_id = u.role_id
+SET u.login_id = 'ADMIN-01'
+WHERE r.role_name = 'admin';
+
+ALTER TABLE users
+    MODIFY login_id VARCHAR(64) NOT NULL,
+    ADD UNIQUE KEY uq_users_login_id (login_id);
+
+CREATE TABLE student_profiles (
+    user_id INT(10) UNSIGNED NOT NULL,
+    program VARCHAR(150) DEFAULT NULL,
+    year_level VARCHAR(50) DEFAULT NULL,
+    enrollment_status VARCHAR(50) DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id),
+    CONSTRAINT fk_student_profile_user
+        FOREIGN KEY (user_id) REFERENCES users (user_id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE staff_profiles (
+    user_id INT(10) UNSIGNED NOT NULL,
+    office VARCHAR(100) DEFAULT NULL,
+    position VARCHAR(100) DEFAULT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id),
+    CONSTRAINT fk_staff_profile_user
+        FOREIGN KEY (user_id) REFERENCES users (user_id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+INSERT INTO student_profiles (user_id)
+SELECT u.user_id
+FROM users u
+JOIN roles r ON r.role_id = u.role_id
+WHERE r.role_name = 'student';
+
+INSERT INTO staff_profiles (user_id)
+SELECT u.user_id
+FROM users u
+JOIN roles r ON r.role_id = u.role_id
+WHERE r.role_name = 'staff';
+
+CREATE TABLE document_categories (
+    category_id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+    category_name VARCHAR(150) NOT NULL,
+    tab_label VARCHAR(80) NOT NULL,
+    sort_order INT(10) UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (category_id),
+    UNIQUE KEY uq_document_category_name (category_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+ALTER TABLE document_types
+    ADD COLUMN category_id INT(10) UNSIGNED DEFAULT NULL AFTER document_type_id,
+    ADD COLUMN card_name VARCHAR(150) DEFAULT NULL AFTER document_name,
+    ADD COLUMN hint VARCHAR(255) NOT NULL DEFAULT '' AFTER description,
+    ADD COLUMN keywords TEXT DEFAULT NULL AFTER hint,
+    ADD COLUMN turnaround VARCHAR(80) DEFAULT NULL AFTER keywords,
+    ADD COLUMN unit VARCHAR(20) NOT NULL DEFAULT 'copy' AFTER turnaround,
+    ADD COLUMN is_free_text TINYINT(1) NOT NULL DEFAULT 0 AFTER unit,
+    ADD COLUMN sort_order INT(10) UNSIGNED NOT NULL DEFAULT 0 AFTER is_active,
+    ADD KEY idx_document_types_category (category_id),
+    ADD CONSTRAINT fk_document_types_category
+        FOREIGN KEY (category_id) REFERENCES document_categories (category_id);
+
+UPDATE document_types
+SET card_name = document_name,
+    sort_order = document_type_id
+WHERE card_name IS NULL;
+
+CREATE TABLE document_type_requirements (
+    requirement_id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+    document_type_id INT(10) UNSIGNED NOT NULL,
+    requirement_label VARCHAR(180) NOT NULL,
+    instruction VARCHAR(255) NOT NULL DEFAULT '',
+    is_upload TINYINT(1) NOT NULL DEFAULT 0,
+    sort_order INT(10) UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (requirement_id),
+    UNIQUE KEY uq_document_requirement_order (document_type_id, sort_order),
+    CONSTRAINT fk_document_requirement_type
+        FOREIGN KEY (document_type_id)
+        REFERENCES document_types (document_type_id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE document_type_inclusions (
+    document_type_id INT(10) UNSIGNED NOT NULL,
+    included_document_name VARCHAR(180) NOT NULL,
+    sort_order INT(10) UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (document_type_id, sort_order),
+    CONSTRAINT fk_document_inclusion_parent
+        FOREIGN KEY (document_type_id)
+        REFERENCES document_types (document_type_id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

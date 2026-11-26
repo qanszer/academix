@@ -12,13 +12,17 @@ function renderStatusPill(string $label): string
 {
     $modifierClasses = STATUS_PILL_CLASSES[$label] ?? '';
     $classes = trim("status-pill $modifierClasses");
+    $label = escapeAttribute($label);
 
     return "<span class=\"$classes\">$label</span>";
 }
 
 function renderAvatarWithName(string $name, ?string $initialsSource = null): string
 {
-    $initials = getInitials($initialsSource ?? $name);
+    $initials = escapeAttribute(
+        getInitials($initialsSource ?? $name)
+    );
+    $name = escapeAttribute($name);
 
     return <<<HTML
         <span class="avatar-with-name">
@@ -261,20 +265,31 @@ function renderStatsGrid(array $countByLabel): string
     return "<div class=\"stats-grid\">$tilesHtml</div>";
 }
 
-function renderRoleTabs(array $tabLabelByRole): string
+function renderRoleTabs(
+    array $tabLabelByRole,
+    string $selectedRole = ''
+): string
 {
     $tabsHtml = '';
+    $placeholderByRole = [
+        ROLE_STUDENT => 'Student ID',
+        ROLE_STAFF => 'Employee ID',
+        ROLE_ADMIN => 'Administrator ID',
+    ];
+    $selectedRole = $selectedRole !== ''
+        ? $selectedRole
+        : array_key_first($tabLabelByRole);
 
     foreach ($tabLabelByRole as $role => $label) {
-        $defaultUserId = DEMO_USER_ID_BY_ROLE[$role];
-        $checkedAttribute = $role === array_key_first($tabLabelByRole)
+        $idPlaceholder = escapeAttribute($placeholderByRole[$role] ?? 'ID');
+        $checkedAttribute = $role === $selectedRole
             ? ' checked'
             : '';
 
         $tabsHtml .= <<<HTML
             <label>
                 <input type="radio" name="role" value="$role"
-                    data-default-user-id="$defaultUserId"$checkedAttribute>
+                    data-login-id-placeholder="$idPlaceholder"$checkedAttribute>
                 <span>$label</span>
             </label>
             HTML;
@@ -311,8 +326,13 @@ function renderRequestListItem(array $request, string $viewerRole): string
     $attentionDot = $needsAttention
         ? '<span class="attention-dot"></span>'
         : '';
-    $title = $isStaffView ? $request['studentName'] : $request['documentType'];
-    $subtitle = $isStaffView ? $request['documentType'] : $request['requestId'];
+    $title = escapeAttribute(
+        $isStaffView ? $request['studentName'] : $request['documentType']
+    );
+    $subtitle = escapeAttribute(
+        $isStaffView ? $request['documentType'] : $request['requestId']
+    );
+    $requestedDate = escapeAttribute($request['requestedDate']);
     $requestJson = htmlspecialchars(json_encode($request), ENT_QUOTES);
     $statusPill = renderStatusPill($request['status']);
 
@@ -320,7 +340,7 @@ function renderRequestListItem(array $request, string $viewerRole): string
         <div class="request-list-item" data-request="$requestJson">
             <div class="request-list-row">
                 <b class="request-list-title">$attentionDot$title</b>
-                <small class="text-muted">{$request['requestedDate']}</small>
+                <small class="text-muted">$requestedDate</small>
             </div>
             <div class="request-list-row">
                 <span class="text-muted">$subtitle</span>

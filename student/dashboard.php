@@ -26,10 +26,14 @@ $studentDetailFieldByLabel = [
 ?>
 <?php if ($requestNeedingCorrection): ?>
     <?php $correctionRequestId = $requestNeedingCorrection['requestId'] ?>
-    <?php $correctionRemark = $requestNeedingCorrection['registrarRemark'] ?>
-    <?php $correctionLink = "my-requests.php#$correctionRequestId" ?>
+    <?php $correctionRemark = escapeAttribute(
+        $requestNeedingCorrection['registrarRemark']
+    ) ?>
+    <?php $correctionLink = escapeAttribute(
+        "my-requests.php#$correctionRequestId"
+    ) ?>
     <div class="alert">
-        <b>Action needed on <?= $correctionRequestId ?></b><br>
+        <b>Action needed on <?= escapeAttribute($correctionRequestId) ?></b><br>
         <?= $correctionRemark ?>
         <a class="link-accent" href="<?= $correctionLink ?>">Open request</a>
     </div>
@@ -39,15 +43,15 @@ $studentDetailFieldByLabel = [
         <h3>Recent requests</h3>
         <?php foreach ($currentStudentRequests as $request): ?>
             <a class="recent-request-row"
-                href="my-requests.php#<?= $request['requestId'] ?>">
+                href="my-requests.php#<?= escapeAttribute($request['requestId']) ?>">
                 <span class="avatar">
-                    <?= getInitials($request['documentType']) ?>
+                    <?= escapeAttribute(getInitials($request['documentType'])) ?>
                 </span>
                 <span class="recent-request-body">
-                    <b><?= $request['documentType'] ?></b>
+                    <b><?= escapeAttribute($request['documentType']) ?></b>
                     <span class="text-muted">
-                        <?= $request['requestId'] ?>,
-                        <?= $request['requestedDate'] ?>
+                        <?= escapeAttribute($request['requestId']) ?>,
+                        <?= escapeAttribute($request['requestedDate']) ?>
                     </span>
                 </span>
                 <?= renderStatusPill($request['status']) ?>
@@ -60,7 +64,9 @@ $studentDetailFieldByLabel = [
             <?php foreach ($studentDetailFieldByLabel as $label => $field): ?>
                 <div class="key-value-row">
                     <span class="text-muted"><?= $label ?></span>
-                    <b><?= $currentStudent[$field] ?></b>
+                    <b><?= escapeAttribute(
+                        profileValue($currentStudent[$field])
+                    ) ?></b>
                 </div>
             <?php endforeach ?>
             <small class="text-muted">Read from the university system.</small>

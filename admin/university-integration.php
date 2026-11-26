@@ -9,46 +9,31 @@ require __DIR__ . '/../includes/header.php';
 ?>
 <div class="layout-equal-columns">
     <div class="card">
-        <h3>University API connection</h3>
-        <label>Base URL
-            <input class="form-control"
-                value="<?= $universityApi['baseUrl'] ?>">
-        </label>
-        <label>API key
-            <input class="form-control" type="password"
-                value="<?= $universityApi['apiKey'] ?>">
-        </label>
+        <h3>Academix database</h3>
         <div class="key-value-row">
-            <span>Status</span>
-            <span>
-                <span class="status-pill" id="connection-status">
-                    <?= $universityApi['connectionStatus'] ?>
-                </span>
-                <span class="text-muted" id="connection-latency">
-                    <?= $universityApi['latency'] ?>
-                </span>
-            </span>
+            <span>Connection</span>
+            <span class="status-pill">Connected</span>
         </div>
-        <p class="text-muted form-note" id="last-sync">
-            Last sync: <?= $universityApi['lastSync'] ?>
+        <div class="key-value-row">
+            <span>Database</span>
+            <b><?= escapeAttribute($dbname) ?></b>
+        </div>
+        <p class="text-muted form-note">
+            Account, document, and request records are loaded from this
+            database.
         </p>
-        <button class="button" id="test-connection-button">
-            Test connection
-        </button>
-        <button class="button button-secondary" id="sync-button">
-            Sync now
-        </button>
     </div>
     <div class="card">
-        <h3>Data retrieved (read only)</h3>
-        <?php foreach ($retrievedDataFields as $field): ?>
-            <label class="retrieved-field">
-                <input type="checkbox" checked disabled> <?= $field ?>
-            </label>
-        <?php endforeach ?>
-        <p class="text-muted retrieved-data-note">
-            Academix only reads from the university system. It never changes the
-            source database.
+        <h3>University system API</h3>
+        <div class="key-value-row">
+            <span>Status</span>
+            <span class="status-pill status-pill-muted">
+                Not configured
+            </span>
+        </div>
+        <p class="text-muted form-note">
+            No external university API endpoint is configured. Academic
+            profile fields must be populated in the Academix database.
         </p>
     </div>
 </div>
