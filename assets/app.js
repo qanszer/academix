@@ -1432,8 +1432,10 @@ async function changeStatus(newStatus) {
         selectedRequest.status = result.status;
         selectedRequest.statusHistory = selectedRequest.statusHistory || [];
         selectedRequest.statusHistory.push(result.statusEvent);
-        updateReleaseStatusFor(result.status);
+        updateReleaseStatusFor(result.status, selectedRequest);
         syncSelectedListItem();
+        applyListFilters();
+        updateStaffRequestStats();
         renderSelectedRequest();
 
         showToast(`Status updated: ${result.status}`);
@@ -1478,39 +1480,82 @@ async function sendMessage() {
 }
 
 function renderSelectedRequest() {
+    renderSelectedRequestDetail();
+}
+
+function renderSelectedRequestDetail({ scrollToBottom = true } = {}) {
     selectOne("#request-detail").innerHTML =
         renderRequestDetail(selectedRequest);
 
     const thread = selectOne(".message-thread");
-    thread.scrollTop = thread.scrollHeight;
+    if (scrollToBottom) thread.scrollTop = thread.scrollHeight;
 }
 
 function syncSelectedListItem() {
-    selectedListItem.dataset.request = JSON.stringify(selectedRequest);
+    syncRequestListItem(selectedRequest, selectedListItem);
+}
 
-    const statusCell = selectedListItem.querySelector(".request-status");
-    if (statusCell)
-        statusCell.innerHTML = renderStatusPill(selectedRequest.status);
+function isRequestAttentionNeeded(request) {
+    const attentionStatuses = isStaffView
+        ? [STATUS.SUBMITTED]
+        : [STATUS.NEEDS_CORRECTION, STATUS.READY_FOR_RELEASE];
+    return attentionStatuses.includes(request.status);
+}
+
+function syncRequestListItem(request, listItem) {
+    if (!listItem) return;
+    listItem.dataset.request = JSON.stringify(request);
+
+    const statusCell = listItem.querySelector(".request-status");
+    if (statusCell) {
+        statusCell.innerHTML = renderStatusPill(request.status);
+    }
+
+    const title = listItem.querySelector(".request-list-title");
+    const attentionDot = title?.querySelector(".attention-dot");
+    if (isRequestAttentionNeeded(request) && !attentionDot) {
+        title?.insertAdjacentHTML(
+            "afterbegin",
+            '<span class="attention-dot"></span>',
+        );
+    } else if (!isRequestAttentionNeeded(request) && attentionDot) {
+        attentionDot.remove();
+    }
+}
+
+function findRequestListItem(requestId) {
+    return selectAll(".request-list-item").find((item) => {
+        const request = JSON.parse(item.dataset.request);
+        return request.requestId === String(requestId);
+    });
 }
 
 function addMessage(message) {
     selectedRequest.messages = selectedRequest.messages || [];
+    if (
+        message.messageId &&
+        selectedRequest.messages.some(
+            (existing) => existing.messageId === message.messageId,
+        )
+    ) {
+        return;
+    }
     selectedRequest.messages.push(message);
 }
 
-function updateReleaseStatusFor(newStatus) {
-    const { releaseStatus } = selectedRequest;
+function updateReleaseStatusFor(newStatus, request = selectedRequest) {
+    const { releaseStatus } = request;
 
     if (
         newStatus === STATUS.READY_FOR_RELEASE &&
         releaseStatus === RELEASE_STATUS.NOT_APPLICABLE
     ) {
-        selectedRequest.releaseStatus = RELEASE_STATUS.READY_FOR_PICKUP;
+        request.releaseStatus = RELEASE_STATUS.READY_FOR_PICKUP;
     } else if (
         newStatus === STATUS.COMPLETED &&
         PICKUP_PENDING_STATUSES.includes(releaseStatus)
     ) {
-        selectedRequest.releaseStatus = RELEASE_STATUS.PICKED_UP;
+        request.releaseStatus = RELEASE_STATUS.PICKED_UP;
     }
 }
 
@@ -1564,13 +1609,15 @@ function selectInitialListItem(listItems) {
 }
 
 function initRequestWorkspace() {
-    const listItems = selectAll(".request-list-item");
-    if (listItems.length === 0) return;
-
+    const requestList = selectOne(".request-list");
     const detailPane = selectOne("#request-detail");
+    if (!requestList || !detailPane) return;
 
-    listItems.forEach((listItem) => {
-        listItem.addEventListener("click", () => selectListItem(listItem));
+    requestList.addEventListener("click", (event) => {
+        const listItem = event.target.closest(".request-list-item");
+        if (listItem && requestList.contains(listItem)) {
+            selectListItem(listItem);
+        }
     });
 
     detailPane.addEventListener("click", (event) => {
@@ -1606,7 +1653,289 @@ function initRequestWorkspace() {
     });
 
     applyListFilters();
-    selectInitialListItem(listItems);
+    const listItems = selectAll(".request-list-item");
+    if (listItems.length) selectInitialListItem(listItems);
+}
+
+const liveUpdateCursors = {
+    messageCursor: 0,
+    historyCursor: 0,
+    requestCursor: 0,
+};
+let liveUpdateFailures = 0;
+let liveUpdateTimer = null;
+let liveUpdateInFlight = false;
+
+function advanceLiveUpdateCursor(cursorName, value) {
+    const cursor = Number(value);
+    if (Number.isSafeInteger(cursor) && cursor > liveUpdateCursors[cursorName]) {
+        liveUpdateCursors[cursorName] = cursor;
+    }
+}
+
+function initializeLiveUpdateCursors() {
+    selectAll(".request-list-item").forEach((listItem) => {
+        const request = JSON.parse(listItem.dataset.request);
+        advanceLiveUpdateCursor("requestCursor", request.requestId);
+        (request.messages || []).forEach((message) => {
+            advanceLiveUpdateCursor("messageCursor", message.messageId);
+        });
+        (request.statusHistory || []).forEach((event) => {
+            advanceLiveUpdateCursor("historyCursor", event.historyId);
+        });
+    });
+}
+
+function setLiveUpdateStatus(message) {
+    const status = selectOne("#live-update-status");
+    if (status) status.textContent = message;
+}
+
+function updateStaffRequestStats() {
+    const statsGrid = selectOne(".stats-grid");
+    if (!isStaffView || !statsGrid) return;
+
+    const statusesByLabel = {
+        "Awaiting review": [STATUS.SUBMITTED, STATUS.UNDER_REVIEW],
+        "Processing and clearance": [
+            STATUS.PROCESSING,
+            STATUS.APPROVED_CLEARED,
+        ],
+        "Needs correction": [STATUS.NEEDS_CORRECTION],
+        "Ready for release": [STATUS.READY_FOR_RELEASE],
+    };
+    const requests = selectAll(".request-list-item").map((item) =>
+        JSON.parse(item.dataset.request),
+    );
+
+    statsGrid.querySelectorAll(".panel").forEach((panel) => {
+        const label = panel.querySelector("p")?.textContent.trim();
+        const statuses = statusesByLabel[label];
+        if (!statuses) return;
+
+        const count = requests.filter((request) =>
+            statuses.includes(request.status),
+        ).length;
+        const value = panel.querySelector("h2");
+        if (value) value.textContent = String(count);
+    });
+}
+
+function addLiveRequest(entry) {
+    if (findRequestListItem(entry.request.requestId)) return false;
+
+    const template = document.createElement("template");
+    template.innerHTML = entry.listItemHtml.trim();
+    const listItem = template.content.firstElementChild;
+    if (!listItem) {
+        throw new Error("The server returned an invalid request list item.");
+    }
+
+    const requestList = selectOne(".request-list");
+    requestList.insertBefore(listItem, requestList.firstChild);
+    advanceLiveUpdateCursor("requestCursor", entry.request.requestId);
+    applyListFilters();
+    return true;
+}
+
+function refreshSelectedThread() {
+    const thread = selectOne(".message-thread");
+    if (!thread) return;
+
+    const previousTop = thread.scrollTop;
+    const wasAtBottom =
+        thread.scrollHeight - thread.scrollTop - thread.clientHeight < 48;
+    thread.innerHTML = renderThread(selectedRequest);
+    thread.scrollTop = wasAtBottom ? thread.scrollHeight : previousTop;
+
+    const messageSection = thread.closest(".detail-section");
+    const countChip = messageSection?.querySelector(".chip");
+    if (countChip) {
+        countChip.textContent = String(
+            1 +
+                (selectedRequest.registrarRemark ? 1 : 0) +
+                (selectedRequest.messages || []).length,
+        );
+    }
+}
+
+function refreshSelectedRequestPreservingView() {
+    const previousThread = selectOne(".message-thread");
+    const previousTop = previousThread?.scrollTop ?? 0;
+    const wasAtBottom = previousThread
+        ? previousThread.scrollHeight -
+                previousThread.scrollTop -
+                previousThread.clientHeight <
+            48
+        : true;
+    const messageInput = selectOne("#message-input");
+    const remarkInput = selectOne("#remark-input");
+    const activeElement = document.activeElement;
+    const keepMessageFocus = activeElement === messageInput;
+    const keepRemarkFocus = activeElement === remarkInput;
+    const messageText = messageInput?.value;
+    const remarkText = remarkInput?.value;
+    const selectionStart = messageInput?.selectionStart;
+    const selectionEnd = messageInput?.selectionEnd;
+
+    renderSelectedRequestDetail({ scrollToBottom: false });
+
+    const nextMessageInput = selectOne("#message-input");
+    const nextRemarkInput = selectOne("#remark-input");
+    if (nextMessageInput && messageText !== undefined) {
+        nextMessageInput.value = messageText;
+    }
+    if (nextRemarkInput && remarkText !== undefined) {
+        nextRemarkInput.value = remarkText;
+    }
+
+    const nextThread = selectOne(".message-thread");
+    if (nextThread) {
+        nextThread.scrollTop = wasAtBottom
+            ? nextThread.scrollHeight
+            : previousTop;
+    }
+    if (keepMessageFocus && nextMessageInput) {
+        nextMessageInput.focus();
+        if (selectionStart !== undefined && selectionEnd !== undefined) {
+            nextMessageInput.setSelectionRange(selectionStart, selectionEnd);
+        }
+    } else if (keepRemarkFocus && nextRemarkInput) {
+        nextRemarkInput.focus();
+    }
+}
+
+function applyLiveStatusEvent(event) {
+    advanceLiveUpdateCursor("historyCursor", event.historyId);
+    const listItem = findRequestListItem(event.requestId);
+    if (!listItem) return;
+
+    const request = listItem === selectedListItem
+        ? selectedRequest
+        : JSON.parse(listItem.dataset.request);
+    request.statusHistory = request.statusHistory || [];
+    if (
+        request.statusHistory.some(
+            (statusEvent) => statusEvent.historyId === event.historyId,
+        )
+    ) {
+        return;
+    }
+
+    request.statusHistory.push({
+        historyId: event.historyId,
+        status: event.status,
+        changedAt: event.changedAt,
+    });
+    request.status = event.status;
+    updateReleaseStatusFor(event.status, request);
+    syncRequestListItem(request, listItem);
+
+    if (listItem === selectedListItem) {
+        refreshSelectedRequestPreservingView();
+    }
+}
+
+function applyLiveMessage(message) {
+    advanceLiveUpdateCursor("messageCursor", message.messageId);
+    const listItem = findRequestListItem(message.requestId);
+    if (!listItem) return;
+
+    const request = listItem === selectedListItem
+        ? selectedRequest
+        : JSON.parse(listItem.dataset.request);
+    request.messages = request.messages || [];
+    if (
+        request.messages.some(
+            (existing) => existing.messageId === message.messageId,
+        )
+    ) {
+        return;
+    }
+
+    request.messages.push(message);
+    syncRequestListItem(request, listItem);
+    if (listItem === selectedListItem) {
+        refreshSelectedThread();
+    } else {
+        showToast(`New message on request ${request.requestId}`);
+    }
+}
+
+function scheduleLiveUpdatePoll(delay = 1000) {
+    if (document.hidden) {
+        setLiveUpdateStatus("Paused");
+        return;
+    }
+
+    clearTimeout(liveUpdateTimer);
+    liveUpdateTimer = setTimeout(pollLiveUpdates, delay);
+}
+
+async function pollLiveUpdates() {
+    if (liveUpdateInFlight) return;
+    if (document.hidden) {
+        setLiveUpdateStatus("Paused");
+        return;
+    }
+
+    liveUpdateInFlight = true;
+    const query = new URLSearchParams(liveUpdateCursors);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+        const response = await fetch(
+            `../poll-updates.php?${query.toString()}`,
+            {
+                cache: "no-store",
+                headers: { Accept: "application/json" },
+                signal: controller.signal,
+            },
+        );
+        const result = await response.json();
+        if (!response.ok || !result.ok) {
+            throw new Error(result.error || "Could not check for updates.");
+        }
+
+        result.newRequests.forEach((entry) => {
+            if (addLiveRequest(entry)) showToast("A new request was received");
+        });
+        result.statusEvents.forEach(applyLiveStatusEvent);
+        result.messages.forEach(applyLiveMessage);
+        applyListFilters();
+        updateStaffRequestStats();
+        liveUpdateFailures = 0;
+        setLiveUpdateStatus("Live");
+        scheduleLiveUpdatePoll(1000);
+    } catch (error) {
+        liveUpdateFailures++;
+        console.error("Live update check failed:", error);
+        setLiveUpdateStatus("Retrying");
+        const retryDelay = Math.min(
+            1000 * 2 ** Math.min(liveUpdateFailures - 1, 4),
+            15000,
+        );
+        scheduleLiveUpdatePoll(retryDelay);
+    } finally {
+        clearTimeout(timeout);
+        liveUpdateInFlight = false;
+    }
+}
+
+function initLiveRequestUpdates() {
+    if (!selectOne(".request-list")) return;
+
+    initializeLiveUpdateCursors();
+    updateStaffRequestStats();
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+            clearTimeout(liveUpdateTimer);
+            setLiveUpdateStatus("Paused");
+        } else {
+            scheduleLiveUpdatePoll(0);
+        }
+    });
+    scheduleLiveUpdatePoll(0);
 }
 
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/;
@@ -2142,6 +2471,7 @@ initToastTriggers();
 initLoginIdPlaceholder();
 initRequestForm();
 initRequestWorkspace();
+initLiveRequestUpdates();
 initAppearanceEditor();
 initFlashMessage();
 initProfileSettings();

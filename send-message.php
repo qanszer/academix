@@ -61,10 +61,12 @@ try {
         $message,
         $sentAt,
     ]);
+    $messageId = (int) $pdo->lastInsertId();
 
     echo json_encode([
         'ok' => true,
         'message' => [
+            'messageId' => $messageId,
             'sender' => $role,
             'text' => $message,
             'sentAt' => $sentAt,

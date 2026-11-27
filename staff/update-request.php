@@ -37,6 +37,7 @@ try {
         echo json_encode(['error' => 'Sign in as staff to update requests.']);
         exit;
     }
+    session_write_close();
     $staffId = (int) $currentUser['user_id'];
     $pdo->beginTransaction();
     $find = $pdo->prepare('SELECT request_status FROM document_requests WHERE request_id = ? FOR UPDATE');
@@ -68,6 +69,7 @@ try {
         $next === 'Completed' ? $changedAt : null,
         $requestId,
     ]);
+    $historyId = null;
     if ($previous !== $next) {
         $history = $pdo->prepare('INSERT INTO request_status_history (request_id, changed_by_user_id, previous_status, new_status, change_note, changed_at) VALUES (?, ?, ?, ?, ?, ?)');
         $history->execute([
@@ -78,6 +80,7 @@ try {
             'Status updated by registrar staff.',
             $changedAt,
         ]);
+        $historyId = (int) $pdo->lastInsertId();
     }
     $pdo->commit();
     echo json_encode([
@@ -85,6 +88,7 @@ try {
         'databaseStatus' => $next,
         'status' => $uiStatus,
         'statusEvent' => [
+            'historyId' => $historyId,
             'status' => $uiStatus,
             'changedAt' => $changedAt,
         ],

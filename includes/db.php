@@ -139,8 +139,22 @@ function mapDatabaseRequest(
     ];
 }
 
-function loadDatabaseRequests(PDO $pdo, ?int $studentUserId = null): array
+function loadDatabaseRequests(
+    PDO $pdo,
+    ?int $studentUserId = null,
+    ?array $requestIds = null
+): array
 {
+    if ($requestIds !== null) {
+        $requestIds = array_values(array_unique(array_filter(
+            array_map('intval', $requestIds),
+            fn(int $requestId): bool => $requestId > 0
+        )));
+        if (!$requestIds) {
+            return [];
+        }
+    }
+
     $query =
         'SELECT r.request_id, r.student_user_id, r.request_status, ' .
         'r.purpose, r.quantity, r.submitted_at, r.updated_at, ' .
@@ -150,11 +164,22 @@ function loadDatabaseRequests(PDO $pdo, ?int $studentUserId = null): array
         'JOIN document_types d ON d.document_type_id = r.document_type_id ' .
         'JOIN users u ON u.user_id = r.student_user_id ' .
         'LEFT JOIN student_profiles sp ON sp.user_id = u.user_id ';
+    $conditions = [];
     $parameters = [];
 
     if ($studentUserId !== null) {
-        $query .= 'WHERE r.student_user_id = ? ';
+        $conditions[] = 'r.student_user_id = ?';
         $parameters[] = $studentUserId;
+    }
+
+    if ($requestIds !== null) {
+        $conditions[] = 'r.request_id IN (' .
+            implode(',', array_fill(0, count($requestIds), '?')) . ')';
+        array_push($parameters, ...$requestIds);
+    }
+
+    if ($conditions) {
+        $query .= 'WHERE ' . implode(' AND ', $conditions) . ' ';
     }
 
     $query .= 'ORDER BY r.submitted_at DESC, r.request_id DESC';
@@ -168,7 +193,7 @@ function loadDatabaseRequests(PDO $pdo, ?int $studentUserId = null): array
     $requestIds = array_column($rows, 'request_id');
     $placeholders = implode(',', array_fill(0, count($requestIds), '?'));
     $messageStatement = $pdo->prepare(
-        "SELECT m.request_id, r.role_name, m.message_body, m.sent_at
+        "SELECT m.message_id, m.request_id, r.role_name, m.message_body, m.sent_at
          FROM messages m
          JOIN users u ON u.user_id = m.sender_user_id
          JOIN roles r ON r.role_id = u.role_id
@@ -180,6 +205,7 @@ function loadDatabaseRequests(PDO $pdo, ?int $studentUserId = null): array
 
     foreach ($messageStatement->fetchAll() as $message) {
         $messagesByRequest[$message['request_id']][] = [
+            'messageId' => (int) $message['message_id'],
             'sender' => $message['role_name'],
             'text' => $message['message_body'],
             'sentAt' => $message['sent_at'],
@@ -187,7 +213,7 @@ function loadDatabaseRequests(PDO $pdo, ?int $studentUserId = null): array
     }
 
     $historyStatement = $pdo->prepare(
-        "SELECT request_id, new_status, changed_at
+        "SELECT history_id, request_id, new_status, changed_at
          FROM request_status_history
          WHERE request_id IN ($placeholders) AND new_status <> 'Pending'
          ORDER BY changed_at, history_id"
@@ -209,6 +235,7 @@ function loadDatabaseRequests(PDO $pdo, ?int $studentUserId = null): array
         }
 
         $historyByRequest[$history['request_id']][] = [
+            'historyId' => (int) $history['history_id'],
             'status' => $statusMap[$history['new_status']],
             'changedAt' => $history['changed_at'],
         ];

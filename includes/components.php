@@ -382,6 +382,8 @@ function renderRequestWorkspace(array $requests, string $viewerRole): string
                 $requestList
                 <div class="list-footer">
                     <span id="result-count"></span>
+                    <span id="live-update-status" class="text-muted"
+                        aria-live="polite">Connecting</span>
                     <span>$chevronLeftIcon$chevronRightIcon</span>
                 </div>
             </div>

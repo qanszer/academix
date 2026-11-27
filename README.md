@@ -40,8 +40,13 @@ login ID is `ADMIN-01`.
 
 ## Run
 
-With XAMPP, place the project under `htdocs`, start Apache and MySQL, and open
-the project's local URL. Alternatively, from the project root:
+For the current XAMPP setup, keep the project at `C:\GitRepo\academix`.
+Apache's `academix.test` virtual host serves this folder directly, so the
+project does not need to be copied under `htdocs`. Start Apache and MySQL, then
+open <http://academix.test>.
+
+If that virtual-host setup stops working, first try PHP's built-in development
+server from the project root:
 
 ```powershell
 php -S localhost:8000
@@ -49,10 +54,19 @@ php -S localhost:8000
 
 Open <http://localhost:8000>.
 
+Copying the project under `C:\xampp\htdocs` is another possible fallback, but
+the app currently expects to be served from the web root. Opening a copy at
+`http://localhost/academix/` may break redirects to student, staff, or admin
+pages. For that layout, configure a virtual host whose document root is the
+project folder, or add application base-path support before relying on the
+subfolder URL.
+
 ## Features
 
 - Student request submission and request tracking
 - Staff request queue, status updates, and request messages
+- Near-real-time chat, request status, and staff queue updates while the
+  request workspace is open
 - Database-backed account sign-in, employee records, and document catalog
 - Admin views for employees and database integration status
 - Theme preferences saved in the browser
@@ -68,6 +82,7 @@ configured.
 ```text
 academix/
   index.php
+  poll-updates.php             Authenticated request update polling endpoint
   student/                   Student pages
   staff/                     Staff pages
   admin/                     Admin pages

@@ -1,3 +1,7 @@
+// Existing passwords that are stored as plain text need to be converted to
+// password hashes. From the project root, run the script once:
+// run this in terminal for hashing: "C:\xampp\php\php.exe database\hash-legacy-passwords.php"
+
 <?php
 
 if (PHP_SAPI !== 'cli') {
