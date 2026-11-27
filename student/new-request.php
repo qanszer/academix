@@ -2,12 +2,12 @@
 
 require __DIR__ . '/../includes/bootstrap.php';
 
+$documentTypesByCategory = loadDatabaseDocumentCatalog($pdo);
+
 $requiredRole = ROLE_STUDENT;
 $currentPage = 'new-request';
 $pageTitle = 'New request';
 require __DIR__ . '/../includes/header.php';
-
-$releasedThisTermLabel = number_format(REQUESTS_RELEASED_THIS_TERM);
 ?>
 <form class="layout-main-side new-request-form" id="request-form" novalidate>
     <div class="card form-card">
@@ -127,6 +127,7 @@ $releasedThisTermLabel = number_format(REQUESTS_RELEASED_THIS_TERM);
                 <h3><span class="step-badge">3</span>Files</h3>
                 <div id="upload-area">
                     <p class="field-hint" id="upload-hint"></p>
+                    <p class="field-hint">Selected files are only previewed in this form; they aren't saved with your request.</p>
                     <input class="visually-hidden" id="file-input" type="file"
                         accept=".pdf,.jpg,.jpeg,.png" tabindex="-1" multiple>
                     <div class="file-grid" id="file-grid">
@@ -211,8 +212,7 @@ $releasedThisTermLabel = number_format(REQUESTS_RELEASED_THIS_TERM);
                 </li>
                 <li>
                     <?= renderIcon('check', 16) ?>
-                    <span><?= $releasedThisTermLabel ?> requests released
-                        this term</span>
+                    <span>Your request is recorded in Academix.</span>
                 </li>
             </ul>
         </div>

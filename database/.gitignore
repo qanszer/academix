@@ -2,5 +2,10 @@
 .env.*
 !.env.example
 
+*.dump
+*.sql.gz
+*.sql.dump
+
 database/*.dump
 database/*.sql.gz
+database/*.sql.dump

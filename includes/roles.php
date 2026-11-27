@@ -19,10 +19,3 @@ const LANDING_PAGE_BY_ROLE = [
     ROLE_STAFF => 'staff/request-queue.php',
     ROLE_ADMIN => 'admin/university-integration.php',
 ];
-
-const DEMO_USER_ID_BY_ROLE = [
-    ROLE_STUDENT => '2021-00123',
-    ROLE_STAFF => 'EMP-0101',
-    ROLE_ADMIN => 'ADMIN-01',
-    ROLE_ALUMNI => '2018-00456',
-];

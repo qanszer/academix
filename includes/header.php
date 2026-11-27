@@ -1,12 +1,18 @@
 <?php
 
 if (($_SESSION['role'] ?? '') !== $requiredRole) {
-    header('Location: ../index.php');
+    $loginPath = $requiredRole === ROLE_ADMIN
+        ? '../admin-login/'
+        : '../index.php';
+    header('Location: ' . $loginPath);
     exit;
 }
 
 $basePath = '../';
-$userName = $userDisplayNameByRole[$requiredRole];
+$logoutPath = $requiredRole === ROLE_ADMIN
+    ? '../admin-login/?logout=1'
+    : '../index.php?logout=1';
+$userName = $userDisplayNameByRole[$requiredRole] ?? '';
 $userRoleLabel = ROLE_LABELS[$requiredRole];
 $hasProfilePage = in_array($requiredRole, [ROLE_STUDENT, ROLE_STAFF], true);
 $userChipTag = $hasProfilePage ? 'a' : 'span';
@@ -28,7 +34,7 @@ $userChipAttributes = $hasProfilePage
             <span class="sidebar-label">Academix</span>
         </div>
         <?= renderNavigationLinks($requiredRole, $currentPage) ?>
-        <a class="nav-link logout-link" href="../index.php?logout=1">
+        <a class="nav-link logout-link" href="<?= $logoutPath ?>">
             <?= renderIcon('logout') ?>
             <span class="sidebar-label">Log out</span>
         </a>
@@ -56,10 +62,12 @@ $userChipAttributes = $hasProfilePage
             </button>
             <<?= $userChipTag ?> class="user-chip" <?= $userChipAttributes ?>>
                 <span class="avatar" data-profile-avatar>
-                    <?= getInitials($userName) ?>
+                    <?= escapeAttribute(getInitials($userName)) ?>
                 </span>
                 <span class="user-chip-details">
-                    <b class="user-chip-name"><?= $userName ?></b>
+                    <b class="user-chip-name">
+                        <?= escapeAttribute($userName) ?>
+                    </b>
                     <small class="user-chip-role text-muted">
                         <?= $userRoleLabel ?>
                     </small>
